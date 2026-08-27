@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro Car Racer</title>
+    <style>
+        body {
+            margin: 0;
+            background: #111;
+            color: white;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        h1 {
+            margin: 5px;
+            font-size: 22px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #00ffcc;
+        }
+        #game-container {
+            position: relative;
+            width: 360px;
+            height: 520px;
+            background: #333;
+            overflow: hidden;
+            border: 4px solid #fff;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.4);
+            border-radius: 8px;
+        }
+        /* Moving Road */
+        .road {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: #222;
+        }
+        .line {
+            position: absolute;
+            width: 8px;
+            height: 70px;
+            background: #fff;
+            left: 176px;
+        }
+        /* Player Car */
+        #player {
+            position: absolute;
+            bottom: 20px;
+            left: 150px;
+            width: 60px;
+            height: 100px;
+            background: #ff0055;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(255, 0, 85, 0.8);
+        }
+        /* Obstacle Cars */
+        .obstacle {
+            position: absolute;
+            top: -150px;
+            width: 60px;
+            height: 100px;
+            background: #00ccff;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 204, 255, 0.8);
+        }
+        /* UI Overlays */
+        #scoreboard {
+            position: absolute;
+            top: 10px;
+            left: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            z-index: 10;
+        }
+        #game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            text-align: center;
+        }
+        #game-over.hidden {
+            display: none;
+        }
+        button.action-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            background: #00ffcc;
+            border: none;
+            cursor: pointer;
+            border-radius: 4px;
+            margin-top: 15px;
+            color: #111;
+        }
+        button.action-btn:hover {
+            background: #00cca3;
+        }
+        /* Touch Control Buttons for Mobile */
+        .touch-controls {
+            display: flex;
+            gap: 20px;
+            margin-top: 15px;
+        }
+        .control-btn {
+            width: 90px;
+            height: 50px;
+            font-size: 20px;
+            font-weight: bold;
+            background: #222;
+            color: #00ffcc;
+            border: 2px solid #00ffcc;
+            border-radius: 8px;
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .control-btn:active {
+            background: #00ffcc;
+            color: #111;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Retro Racer</h1>
+    <div id="game-container">
+        <!-- Road & Road Markings -->
+        <div class="road">
+            <div class="line" style="top: -100px;"></div>
+            <div class="line" style="top: 80px;"></div>
+            <div class="line" style="top: 260px;"></div>
+            <div class="line" style="top: 440px;"></div>
+        </div>
+
+        <div id="scoreboard">Score: 0</div>
+        <div id="player"></div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over" class="hidden">
+            <h2 style="color: #ff0055; margin: 0;">CRASH!</h2>
+            <p id="final-score">Score: 0</p>
+            <button class="action-btn" onclick="startGame()">Play Again</button>
+        </div>
+    </div>
+
+    <!-- On-screen controls for mobile devices -->
+    <div class="touch-controls">
+        <button class="control-btn" id="left-btn">◄</button>
+        <button class="control-btn" id="right-btn">►</button>
+    </div>
+
+    <script>
+        const player = document.getElementById("player");
+        const gameContainer = document.getElementById("game-container");
+        const scoreboard = document.getElementById("scoreboard");
+        const gameOverScreen = document.getElementById("game-over");
+        const finalScoreText = document.getElementById("final-score");
+        const roadLines = document.querySelectorAll(".line");
+
+        let playerX = 150; // Middle lane default
+        let score = 0;
+        let gameSpeed = 5;
+        let isPlaying = false;
+        let obstacles = [];
+        let keys = { ArrowLeft: false, ArrowRight: false };
+
+        // Keyboard Controls
+        window.addEventListener("keydown", (e) => {
+            if (keys.hasOwnProperty(e.code)) keys[e.code] = true;
+        });
+        window.addEventListener("keyup", (e) => {
+            if (keys.hasOwnProperty(e.code)) keys[e.code] = false;
+        });
+
+        // Touch / Click Controls for Mobile Buttons
+        const leftBtn = document.getElementById("left-btn");
+        const rightBtn = document.getElementById("right-btn");
+
+        leftBtn.addEventListener("touchstart", () => { keys.ArrowLeft = true; });
+        leftBtn.addEventListener("touchend", () => { keys.ArrowLeft = false; });
+        leftBtn.addEventListener("mousedown", () => { keys.ArrowLeft = true; });
+        leftBtn.addEventListener("mouseup", () => { keys.ArrowLeft = false; });
+
+        rightBtn.addEventListener("touchstart", () => { keys.ArrowRight = true; });
+        rightBtn.addEventListener("touchend", () => { keys.ArrowRight = false; });
+        rightBtn.addEventListener("mousedown", () => { keys.ArrowRight = true; });
+        rightBtn.addEventListener("mouseup", () => { keys.ArrowRight = false; });
+
+        function startGame() {
+            gameOverScreen.classList.add("hidden");
+            playerX = 150;
+            score = 0;
+            gameSpeed = 5;
+            
+            obstacles.forEach(obs => obs.element.remove());
+            obstacles = [];
+
+            scoreboard.innerText = "Score: 0";
+            isPlaying = true;
+            requestAnimationFrame(updateGame);
+        }
+
+        function spawnObstacle() {
+            if (!isPlaying) return;
+            
+            // Lanes: Left (30px), Middle (150px), Right (270px)
+            const lanes = [30, 150, 270];
+            // Pick a lane that doesn't immediately crowd the player's starting spot if possible
+            const randomLane = lanes[Math.floor(Math.random() * lanes.length)];
+
+            const obsElement = document.createElement("div");
+            obsElement.classList.add("obstacle");
+            obsElement.style.left = randomLane + "px";
+            obsElement.style.top = "-160px"; // Spawn well above the screen view
+            gameContainer.appendChild(obsElement);
+
+            obstacles.push({
+                element: obsElement,
+                x: randomLane,
+                y: -160
+            });
+        }
+
+        // Spawn first obstacle after a safe delay, then every 2 seconds
+        setTimeout(() => {
+            if (isPlaying && obstacles.length === 0) spawnObstacle();
+        }, 1000);
+
+        setInterval(() => {
+            if (isPlaying) spawnObstacle();
+        }, 2000);
+
+        function updateGame() {
+            if (!isPlaying) return;
+
+            // Move Player smoothly within bounds (Lane bounds: 30 to 270)
+            if (keys.ArrowLeft && playerX > 30) playerX -= 7;
+            if (keys.ArrowRight && playerX < 270) playerX += 7;
+            player.style.left = playerX + "px";
+
+            // Animate Road Lines
+            roadLines.forEach(line => {
+                let currentTop = parseInt(line.style.top);
+                currentTop += gameSpeed;
+                if (currentTop > 520) currentTop = -100;
+                line.style.top = currentTop + "px";
+            });
+
+            // Update Obstacles
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let obs = obstacles[i];
+                obs.y += gameSpeed;
+                obs.element.style.top = obs.y + "px";
+
+                // Collision Detection
+                // Player box position: bottom 20px means top is 520 - 100 - 20 = 400px
+                if (
+                    playerX < obs.x + 60 &&
+                    playerX + 60 > obs.x &&
+                    400 < obs.y + 100 &&
+                    400 + 100 > obs.y
+                ) {
+                    endGame();
+                    return;
+                }
+
+                // Remove when off-screen and add points
+                if (obs.y > 520) {
+                    obs.element.remove();
+                    obstacles.splice(i, 1);
+                    score += 10;
+                    scoreboard.innerText = "Score: " + score;
+                    
+                    if (score % 40 === 0) gameSpeed += 0.5;
+                }
+            }
+
+            requestAnimationFrame(updateGame);
+        }
+
+        function endGame() {
+            isPlaying = false;
+            finalScoreText.innerText = "Final Score: " + score;
+            gameOverScreen.classList.remove("hidden");
+        }
+
+        startGame();
+    </script>
+</body>
+</html>
